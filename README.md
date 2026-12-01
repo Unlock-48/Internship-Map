@@ -6,6 +6,8 @@
 
 ![ภาพตัวอย่างหน้าแรกของ Chiang Mai Internship Map](public/screenshots/internship-map-home.png)
 
+[อ่านคู่มือการใช้งาน](USER-GUIDE.md)
+
 ## วัตถุประสงค์ของโครงการ
 
 - ศึกษาการพัฒนาเว็บด้วย Next.js และ TypeScript
