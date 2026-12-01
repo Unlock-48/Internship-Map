@@ -272,35 +272,59 @@ export async function PATCH(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "ข้อมูลคำขอไม่ถูกต้อง" }, { status: 400 });
   }
-  if (
-    typeof body !== "object"
-    || body === null
-    || !("id" in body)
-    || typeof body.id !== "string"
-    || !body.id
-    || !("action" in body)
-    || body.action !== "approve"
-  ) {
-    return NextResponse.json({ error: "ข้อมูลอนุมัติบริษัทไม่ถูกต้อง" }, { status: 400 });
+  if (typeof body !== "object" || body === null) {
+    return NextResponse.json({ error: "ข้อมูลคำขอไม่ถูกต้อง" }, { status: 400 });
+  }
+  const input = body as { id?: unknown; action?: unknown; organizationType?: unknown };
+  if (typeof input.id !== "string" || !input.id || typeof input.action !== "string") {
+    return NextResponse.json({ error: "ข้อมูลคำขอไม่ครบ" }, { status: 400 });
   }
   try {
     const supabase = client();
-    const { data, error } = await supabase.from("companies")
-      .update({ status: "active", updated_at: new Date().toISOString() })
-      .eq("id", body.id).eq("status", "pending")
-      .select("id").maybeSingle();
-    if (error) throw error;
-    if (!data) return NextResponse.json({ error: "ไม่พบบริษัทที่รออนุมัติ หรือบริษัทได้รับการจัดการแล้ว" }, { status: 409 });
-    const { error: auditError } = await supabase.from("audit_logs").insert({
-      actor_id: user.id,
-      action: "approve_mcp_company",
-      entity_type: "company",
-      entity_id: data.id
-    });
-    if (auditError) throw auditError;
-    return NextResponse.json({ ok: true, id: data.id });
+    if (input.action === "approve") {
+      const { data, error } = await supabase.from("companies")
+        .update({ status: "active", updated_at: new Date().toISOString() })
+        .eq("id", input.id).eq("status", "pending")
+        .select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) return NextResponse.json({ error: "ไม่พบบริษัทที่รออนุมัติ หรือบริษัทได้รับการจัดการแล้ว" }, { status: 409 });
+      const { error: auditError } = await supabase.from("audit_logs").insert({
+        actor_id: user.id,
+        action: "approve_mcp_company",
+        entity_type: "company",
+        entity_id: data.id
+      });
+      if (auditError) throw auditError;
+      return NextResponse.json({ ok: true, id: data.id });
+    }
+
+    if (input.action === "update-organization-type") {
+      if (typeof input.organizationType !== "string" || !input.organizationType.trim() || input.organizationType.trim().length > 100) {
+        return NextResponse.json({ error: "ประเภทหน่วยงานไม่ถูกต้อง" }, { status: 400 });
+      }
+      const organizationType = input.organizationType.trim();
+      const { data: category, error: categoryError } = await supabase.from("category_options")
+        .select("id").eq("category_type", "organization_type").eq("name", organizationType).eq("is_active", true).maybeSingle();
+      if (categoryError) throw categoryError;
+      if (!category) return NextResponse.json({ error: "ไม่พบประเภทหน่วยงานนี้ในรายการหมวดหมู่ที่เปิดใช้งาน" }, { status: 400 });
+
+      const { data, error } = await supabase.from("companies")
+        .update({ organization_type: organizationType, updated_at: new Date().toISOString() })
+        .eq("id", input.id).select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) return NextResponse.json({ error: "ไม่พบบริษัทที่ต้องการแก้ไข" }, { status: 404 });
+      const { error: auditError } = await supabase.from("audit_logs").insert({
+        actor_id: user.id,
+        action: "update_company_organization_type",
+        entity_type: "company",
+        entity_id: data.id
+      });
+      if (auditError) throw auditError;
+      return NextResponse.json({ ok: true, id: data.id, organizationType });
+    }
+    return NextResponse.json({ error: "ไม่รองรับการเปลี่ยนแปลงนี้" }, { status: 400 });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "อนุมัติบริษัทไม่สำเร็จ" }, { status: 500 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "อัปเดตข้อมูลบริษัทไม่สำเร็จ" }, { status: 500 });
   }
 }
 

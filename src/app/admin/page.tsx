@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { inferJobCategoryForBackfill, inferJobTitle, isMissingJobCategory, isMissingJobTitle, jobCategories } from "@/lib/job-category";
+import { organizationTypes } from "@/lib/organization-type";
 import { provinces as allProvinces } from "@/lib/province";
 import { getAcademicUnitPath } from "@/lib/academic-units";
 import { AcademicStructureManager } from "@/components/admin/academic-structure-manager";
@@ -41,11 +42,13 @@ export default function AdminPage() {
   const [query, setQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState<"all" | "unknown" | "markedUnknown" | "unknownProvince" | "noGoogleMap">("all");
   const [jobCategoryFilter, setJobCategoryFilter] = useState<"all" | "unknown">("all");
+  const [organizationTypeFilter, setOrganizationTypeFilter] = useState("");
   const [duplicateNameFilter, setDuplicateNameFilter] = useState<"all" | "duplicates">("all");
   const [provinceFilter, setProvinceFilter] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [organizationTypeSavingId, setOrganizationTypeSavingId] = useState<string>();
   const [geocoding, setGeocoding] = useState(false);
   const [backfillingLocations, setBackfillingLocations] = useState(false);
   const [locationBackfillProgress, setLocationBackfillProgress] = useState("");
@@ -203,6 +206,22 @@ export default function AdminPage() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "ลบรายการซ้ำไม่สำเร็จ"); }
     finally { setDeletingDuplicateUnknown(false); }
   }
+  async function updateOrganizationType(company: Company, organizationType: string) {
+    if (company.organization_type === organizationType) return;
+    setOrganizationTypeSavingId(company.id); setError(""); setMessage("");
+    try {
+      const response = await fetch("/api/admin/companies", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: company.id, action: "update-organization-type", organizationType })
+      });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? "เปลี่ยนประเภทหน่วยงานไม่สำเร็จ");
+      setCompanies((items) => items.map((item) => item.id === company.id ? { ...item, organization_type: organizationType } : item));
+      setMessage(`เปลี่ยนประเภทหน่วยงานของ ${company.name} เป็น “${organizationType}” แล้ว`);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "เปลี่ยนประเภทหน่วยงานไม่สำเร็จ"); }
+    finally { setOrganizationTypeSavingId(undefined); }
+  }
   async function updateReport(report: Report, status: "reviewed" | "dismissed") {
     setError("");
     try {
@@ -315,6 +334,14 @@ export default function AdminPage() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "อ่านข้อมูลจาก Google Maps ไม่สำเร็จ"); } finally { setGeocoding(false); }
   }
   const jobs = companies.flatMap((company) => company.internships.map((internship) => ({ company, internship })));
+  const organizationTypeOptions = Array.from(new Set([
+    ...organizationTypes,
+    ...categories.filter((category) => category.category_type === "organization_type").map((category) => category.name),
+    ...companies.map((company) => company.organization_type)
+  ]));
+  const unknownOrganizationCount = new Set(jobs
+    .filter(({ company }) => company.organization_type === "ไม่ระบุ")
+    .map(({ company }) => company.id)).size;
   const openInternships = jobs.filter(({ internship }) => internship.status === "open");
   const autoClassifyCandidates = openInternships.filter(({ internship }) => {
     const inferredTitle = isMissingJobTitle(internship.title) ? inferJobTitle(internship.description ?? "") : undefined;
@@ -429,9 +456,10 @@ export default function AdminPage() {
       || (companyNameCounts.get(normalizedCompanyName) ?? 0) > 1;
     const matchesJobCategory = jobCategoryFilter === "all"
       || (jobCategoryFilter === "unknown" && isMissingJobCategory(internship.job_category));
+    const matchesOrganizationType = !organizationTypeFilter || company.organization_type === organizationTypeFilter;
     const matchesUniversity = !universityFilter || internship.academic_units?.universities?.id === universityFilter;
     const matchesAcademicUnit = !academicUnitFilter || academicUnitFilterIds.has(internship.academic_unit_id ?? "");
-    return matchesQuery && matchesLocation && matchesProvince && matchesDuplicateName && matchesJobCategory && matchesUniversity && matchesAcademicUnit;
+    return matchesQuery && matchesLocation && matchesProvince && matchesDuplicateName && matchesJobCategory && matchesOrganizationType && matchesUniversity && matchesAcademicUnit;
   });
   const provinces = allProvinces;
   const duplicateUnknownPositionIds = jobs
@@ -465,30 +493,6 @@ export default function AdminPage() {
         <button type="button" className="icon-button" onClick={() => setShowForm(false)} aria-label="ปิด">×</button>
       </div>
       {form.id && <label className="edit-empty-fields-toggle"><input type="checkbox" checked={form.clearEmptyFields} onChange={(event) => updateForm("clearEmptyFields", event.target.checked)} /><span><strong>ลบข้อมูลเดิมในช่องที่เว้นว่าง</strong><small>ปกติช่องว่างจะคงข้อมูลเดิมไว้ เปิดตัวเลือกนี้เมื่อต้องการล้างข้อมูล</small></span></label>}
-
-      <section className="manual-form-section">
-        <h3>มหาวิทยาลัยและหน่วยงาน</h3>
-        <div className="form-grid">
-          <label className="field">มหาวิทยาลัย
-            <select className="select" value={form.universityId} required onChange={(event) => {
-              const universityId = event.target.value;
-              const unit = academicUnits.find((item) => item.university_id === universityId && item.code === "COMSCI")
-                ?? academicUnits.find((item) => item.university_id === universityId);
-              setForm((current) => ({ ...current, universityId, academicUnitId: unit?.id ?? "" }));
-            }}>
-              <option value="">เลือกมหาวิทยาลัย</option>
-              {universities.map((university) => <option key={university.id} value={university.id}>{university.name}</option>)}
-            </select>
-          </label>
-          <label className="field">คณะ / ภาควิชา / สาขา
-            <select className="select" value={form.academicUnitId} disabled={!form.universityId} required onChange={(event) => updateForm("academicUnitId", event.target.value)}>
-              <option value="">เลือกหน่วยงาน</option>
-              {academicUnits.filter((unit) => unit.university_id === form.universityId).map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
-            </select>
-          </label>
-        </div>
-        <label className="manual-all-universities"><input type="checkbox" checked={form.allUniversities} onChange={(event) => updateForm("allUniversities", event.target.checked)} /> เปิดรับนักศึกษาจากทุกมหาวิทยาลัย (ยังระบุมหาวิทยาลัย/หน่วยงานเจ้าของข้อมูล)</label>
-      </section>
 
       <section className="manual-form-section">
         <h3>ข้อมูลสถานประกอบการ</h3>
@@ -592,6 +596,7 @@ export default function AdminPage() {
             <select className="select location-filter" aria-label="กรองตามมหาวิทยาลัย" value={universityFilter} onChange={(e) => { setUniversityFilter(e.target.value); setAcademicUnitFilter(""); }}><option value="">ทุกมหาวิทยาลัย</option>{universities.map((university) => <option key={university.id} value={university.id}>{university.name}</option>)}</select>
             <select className="select location-filter" aria-label="กรองตามคณะ ภาควิชา หรือสาขา" value={academicUnitFilter} onChange={(e) => setAcademicUnitFilter(e.target.value)}><option value="">ทุกคณะ/ภาควิชา/สาขา</option>{academicUnits.filter((unit) => !universityFilter || unit.university_id === universityFilter).map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select>
             <select className="select location-filter" aria-label="กรองตามหมวดหมู่งาน" value={jobCategoryFilter} onChange={(e) => setJobCategoryFilter(e.target.value as "all" | "unknown")}><option value="all">ทุกหมวดหมู่งาน</option><option value="unknown">ไม่ทราบหมวดหมู่งาน</option></select>
+            <select className="select location-filter" aria-label="กรองตามประเภทหน่วยงาน" value={organizationTypeFilter} onChange={(event) => setOrganizationTypeFilter(event.target.value)}><option value="">ทุกประเภทหน่วยงาน</option>{organizationTypeOptions.map((type) => <option key={type} value={type}>{type}{type === "ไม่ระบุ" ? ` (${unknownOrganizationCount})` : ""}</option>)}</select>
             <select className="select location-filter" aria-label="กรองตามสถานที่" value={locationFilter} onChange={(e) => setLocationFilter(e.target.value as "all" | "unknown" | "markedUnknown" | "unknownProvince" | "noGoogleMap")}><option value="all">ทุกสถานที่</option><option value="unknown">ข้อมูลสถานที่ไม่ครบ</option><option value="markedUnknown">{UNKNOWN_LOCATION_LABEL}</option><option value="unknownProvince">ไม่ทราบจังหวัด</option><option value="noGoogleMap">ไม่มี Google Map</option></select>
             <select className="select location-filter" aria-label="กรองตามชื่อสถานประกอบการ" value={duplicateNameFilter} onChange={(e) => setDuplicateNameFilter(e.target.value as "all" | "duplicates")}><option value="all">ชื่อทั้งหมด</option><option value="duplicates">ชื่อสถานประกอบการซ้ำ</option></select>
             <select className="select location-filter" aria-label="กรองตามจังหวัด" value={provinceFilter} onChange={(e) => setProvinceFilter(e.target.value)}><option value="">ทุกจังหวัด</option>{provinces.map((province) => <option key={province} value={province}>{province}</option>)}</select>
@@ -603,7 +608,7 @@ export default function AdminPage() {
           </div>
         </div>
       </div>
-      <div className="company-list">{filtered.map(({ company, internship }) => <article className="company-row" key={internship.id}><div className="company-avatar">{company.name.slice(0, 1)}</div><div className="company-info"><h3>{internship.title}</h3><p>{company.name} · {internship.job_category || "ไม่ระบุลักษณะงาน"} · {company.district || "ไม่ระบุพื้นที่"}</p><small>{internship.academic_units?.universities?.name || "ไม่ระบุมหาวิทยาลัย"} · {internship.academic_units?.name || "ไม่ระบุหน่วยงาน"} · สถานประกอบการ: {company.status} · ประกาศ: {internship.status} · แก้ไขล่าสุด {new Date(internship.updated_at).toLocaleString("th-TH")}</small>{isUnknownLocationMarked(company.address) && <span className="location-unknown-tag">{UNKNOWN_LOCATION_LABEL}</span>}{!isUnknownLocationMarked(company.address) && hasUnknownLocation({ latitude: company.latitude, longitude: company.longitude, address: company.address, district: company.district, province: company.province, googleMapsUrl: company.google_maps_url }) && <span className="location-unknown-tag">ข้อมูลสถานที่ไม่ครบ</span>}</div><div className="company-actions"><button className="icon-button edit-icon" onClick={() => edit(company, internship)} aria-label={`แก้ไข ${internship.title}`} title="แก้ไข">✎</button><button className="icon-button delete-icon" disabled={busy} onClick={() => removeInternship(company, internship)} aria-label={`ลบ ${internship.title}`} title="ลบตำแหน่งนี้">🗑</button></div></article>)}</div>{!filtered.length && <div className="notice">ไม่พบตำแหน่งงาน</div>}
+      <div className="company-list">{filtered.map(({ company, internship }) => <article className="company-row" key={internship.id}><div className="company-avatar">{company.name.slice(0, 1)}</div><div className="company-info"><h3>{internship.title}</h3><p>{company.name} · {internship.job_category || "ไม่ระบุลักษณะงาน"} · {company.district || "ไม่ระบุพื้นที่"}</p><small>{internship.academic_units?.universities?.name || "ไม่ระบุมหาวิทยาลัย"} · {internship.academic_units?.name || "ไม่ระบุหน่วยงาน"} · สถานประกอบการ: {company.status} · ประกาศ: {internship.status} · แก้ไขล่าสุด {new Date(internship.updated_at).toLocaleString("th-TH")}</small>{isUnknownLocationMarked(company.address) && <span className="location-unknown-tag">{UNKNOWN_LOCATION_LABEL}</span>}{!isUnknownLocationMarked(company.address) && hasUnknownLocation({ latitude: company.latitude, longitude: company.longitude, address: company.address, district: company.district, province: company.province, googleMapsUrl: company.google_maps_url }) && <span className="location-unknown-tag">ข้อมูลสถานที่ไม่ครบ</span>}<label className="field"><strong>ประเภทหน่วยงาน</strong><select className="select" value={company.organization_type} disabled={organizationTypeSavingId === company.id} aria-label={`ประเภทหน่วยงานของ ${company.name}`} onChange={(event) => updateOrganizationType(company, event.target.value)}>{organizationTypeOptions.map((type) => <option key={type} value={type}>{type}</option>)}</select></label></div><div className="company-actions"><button className="icon-button edit-icon" onClick={() => edit(company, internship)} aria-label={`แก้ไข ${internship.title}`} title="แก้ไข">✎</button><button className="icon-button delete-icon" disabled={busy} onClick={() => removeInternship(company, internship)} aria-label={`ลบตำแหน่ง ${internship.title}`} title="ลบตำแหน่งนี้">🗑</button></div></article>)}</div>{!filtered.length && <div className="notice">ไม่พบตำแหน่งงาน</div>}
     </section>
     <div className="admin-links"><Link className="button secondary" href="/admin/import">นำเข้า Excel</Link><form action="/api/admin/logout" method="post"><button className="button secondary">ออกจากระบบ</button></form></div>
   </main>;

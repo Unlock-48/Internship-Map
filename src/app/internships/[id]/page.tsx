@@ -93,7 +93,7 @@ export default function InternshipDetail({ params }: { params: { id: string } })
     <div className="detail-card">
       {message && <div className="notice success-notice" role="status">✓ {message}</div>}
       {error && <div className="notice" role="alert">{error}</div>}
-      <div className="detail-heading"><span className="badge">{item.workMode}</span><h1>{item.title}</h1><h2>{company.name}</h2><p><strong>มหาวิทยาลัย/หน่วยงาน:</strong> {item.universityName || "ไม่ระบุ"} · {item.academicUnitName || "ไม่ระบุ"}</p><p><strong>ประเภทกิจการ:</strong> {valueOrUnknown(company.businessType)}</p><p><strong>ตำแหน่งที่รับ:</strong> {item.positions.length ? item.positions.join(", ") : item.title}</p>{isAdmin && !editing && <button className="button detail-edit-button" type="button" onClick={startEditing}>แก้ไขข้อมูล</button>}</div>
+      <div className="detail-heading"><span className="badge">{item.workMode}</span><h1>{item.title}</h1><h2>{company.name}</h2><p><strong>ประเภทกิจการ:</strong> {valueOrUnknown(company.businessType)}</p><p><strong>ตำแหน่งที่รับ:</strong> {item.positions.length ? item.positions.join(", ") : item.title}</p>{isAdmin && !editing && <button className="button detail-edit-button" type="button" onClick={startEditing}>แก้ไขข้อมูล</button>}</div>
       {editing && <form className="detail-edit-form" onSubmit={save}>
         <h2>แก้ไขข้อมูลรายละเอียดงาน</h2>
         <div className="edit-grid">

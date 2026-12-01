@@ -7,7 +7,6 @@ import dynamic from "next/dynamic";
 import { searchInternships } from "@/lib/search";
 import { InternshipResult } from "@/types/domain";
 import { jobCategories } from "@/lib/job-category";
-import { getAcademicUnitPath } from "@/lib/academic-units";
 import { organizationTypes } from "@/lib/organization-type";
 import { hasUnknownLocation, isUnknownLocationMarked, UNKNOWN_LOCATION_LABEL } from "@/lib/location";
 
@@ -18,9 +17,6 @@ const allowanceLabel = (item: InternshipResult) => {
   if (item.allowanceType === "negotiable") return "เบี้ยเลี้ยงตามตกลง";
   return `${item.allowanceMin?.toLocaleString()} บาท/${item.allowancePeriod === "monthly" ? "เดือน" : "วัน"}`;
 };
-type University = { id: string; code: string; name: string; short_name: string | null };
-type AcademicUnit = { id: string; university_id: string; parent_id: string | null; code: string; name: string; unit_type: string };
-
 export default function HomePage() {
   const [query, setQuery] = useState("");
   const [organizationTypesSelected, setOrganizationTypesSelected] = useState<string[]>([]);
@@ -30,35 +26,10 @@ export default function HomePage() {
   const [detailItemId, setDetailItemId] = useState<string>();
   const [items, setItems] = useState<InternshipResult[]>([]);
   const [loadError, setLoadError] = useState("");
-  const [universities, setUniversities] = useState<University[]>([]);
-  const [academicUnits, setAcademicUnits] = useState<AcademicUnit[]>([]);
-  const [universityFilter, setUniversityFilter] = useState("");
-  const [academicUnitFilter, setAcademicUnitFilter] = useState("");
   const resultsScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let active = true;
-    fetch("/api/academic-units")
-      .then(async (response) => {
-        const payload = await response.json() as { data?: { universities: University[]; units: AcademicUnit[] }; error?: string };
-        if (!response.ok) throw new Error(payload.error ?? "โหลดรายชื่อมหาวิทยาลัยไม่สำเร็จ");
-        if (active && payload.data) {
-          setUniversities(payload.data.universities);
-          setAcademicUnits(payload.data.units);
-        }
-      })
-      .catch((error: Error) => {
-        if (active) setLoadError(error.message);
-      });
-    return () => { active = false; };
-  }, []);
-  useEffect(() => {
-    let active = true;
-    const params = new URLSearchParams();
-    if (universityFilter) params.set("universityId", universityFilter);
-    if (academicUnitFilter) params.set("academicUnitId", academicUnitFilter);
-    const queryString = params.toString();
-    const suffix = queryString ? `?${queryString}` : "";
-    fetch(`/api/internships${suffix}`)
+    fetch("/api/internships")
       .then(async (response) => {
         const payload = await response.json() as { data?: InternshipResult[]; error?: string };
         if (!response.ok) throw new Error(payload.error ?? "ไม่สามารถโหลดข้อมูลได้");
@@ -71,7 +42,7 @@ export default function HomePage() {
         if (active) setLoadError(error.message);
       });
     return () => { active = false; };
-  }, [universityFilter, academicUnitFilter]);
+  }, []);
   useEffect(() => {
     document.cookie = "internship-map-province=; max-age=0; path=/; SameSite=Lax";
   }, []);
@@ -111,14 +82,7 @@ export default function HomePage() {
       <main className="workspace">
         <section className="panel">
           <div className="panel-header">
-            <div className="search"><input className="input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ค้นหาบริษัท ตำแหน่ง หรือพื้นที่..." aria-label="ค้นหาฝึกงาน" /><button className="button secondary" onClick={() => { setQuery(""); setOrganizationTypesSelected([]); setJobCategoriesSelected([]); setUnknownLocationOnly(false); setUniversityFilter(""); setAcademicUnitFilter(""); }}>ล้าง</button></div>
-            <details className="filter-disclosure education-disclosure">
-              <summary>
-                มหาวิทยาลัย / หน่วยงาน
-                <span>{universityFilter ? universities.find((university) => university.id === universityFilter)?.name ?? "มหาวิทยาลัยที่เลือก" : "ทุกมหาวิทยาลัย"} · {academicUnitFilter ? getAcademicUnitPath(academicUnitFilter, academicUnits) : "ทุกหน่วยงาน"}</span>
-              </summary>
-              <div className="filters education-filters"><label className="field"><strong>มหาวิทยาลัย</strong><select className="select" value={universityFilter} onChange={(event) => { setUniversityFilter(event.target.value); setAcademicUnitFilter(""); }}><option value="">ทุกมหาวิทยาลัย</option>{universities.map((university) => <option key={university.id} value={university.id}>{university.name}</option>)}</select></label><label className="field"><strong>คณะ / ภาควิชา / สาขา</strong><select className="select" value={academicUnitFilter} onChange={(event) => setAcademicUnitFilter(event.target.value)}><option value="">ทุกหน่วยงาน</option>{academicUnits.filter((unit) => !universityFilter || unit.university_id === universityFilter).map((unit) => <option key={unit.id} value={unit.id}>{getAcademicUnitPath(unit.id, academicUnits)}</option>)}</select></label></div>
-            </details>
+            <div className="search"><input className="input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ค้นหาบริษัท ตำแหน่ง หรือพื้นที่..." aria-label="ค้นหาฝึกงาน" /><button className="button secondary" onClick={() => { setQuery(""); setOrganizationTypesSelected([]); setJobCategoriesSelected([]); setUnknownLocationOnly(false); }}>ล้าง</button></div>
             <div className="filters organization-filters"><strong>ประเภทหน่วยงาน</strong>{organizationTypes.map((type) => <label className={`chip organization-chip organization-${type === "ภาคเอกชน" ? "private" : type === "ภาครัฐ" ? "government" : type === "Software House" ? "software" : "unknown"}`} key={type}><input type="checkbox" checked={organizationTypesSelected.includes(type)} onChange={() => toggleOrganizationType(type)} />{type}</label>)}</div>
             <details className="filter-disclosure job-category-disclosure"><summary>ลักษณะงาน <span>{jobCategoriesSelected.length ? `เลือกแล้ว ${jobCategoriesSelected.length} หมวด` : "เลือกกรองหมวดงาน"}</span></summary><div className="filters">{jobCategories.map((category) => <label className="chip" key={category}><input type="checkbox" checked={jobCategoriesSelected.includes(category)} onChange={() => setJobCategoriesSelected((current) => current.includes(category) ? current.filter((value) => value !== category) : [...current, category])} />{category}</label>)}</div></details>
             <details className="filter-disclosure location-info-disclosure"><summary>ข้อมูลสถานที่ <span>{unknownLocationOnly ? `ไม่ทราบข้อมูล (${unknownLocationCount})` : "ทุกสถานที่"}</span></summary><div className="filters"><label className="chip"><input type="checkbox" checked={unknownLocationOnly} onChange={(event) => setUnknownLocationOnly(event.target.checked)} />ไม่ทราบข้อมูล ({unknownLocationCount})</label></div></details>
@@ -126,7 +90,7 @@ export default function HomePage() {
           <div className="results-scroll" ref={resultsScrollRef}>
             <div className="result-count">พบ {results.length} ประกาศ · ข้อมูลจาก Supabase</div>
             {loadError && <div className="notice" role="alert">โหลดข้อมูลจริงไม่สำเร็จ: {loadError}</div>}
-            {results.map((item) => <article className={`card ${selected === item.companyId ? "selected" : ""}`} data-company-id={item.companyId} key={item.id} onClick={() => setSelected(item.companyId)}><h3>{item.company.name}</h3><p><strong>มหาวิทยาลัย/หน่วยงาน:</strong> {item.universityName || "ไม่ระบุ"} · {item.academicUnitName || "ไม่ระบุ"}</p><p><strong>ประเภทหน่วยงาน:</strong> {item.company.organizationType}</p><p><strong>ประเภทกิจการ:</strong> {item.company.businessType || "ไม่ระบุ"}</p><p><strong>ลักษณะงาน:</strong> {item.jobCategory}</p><p><strong>ตำแหน่งที่รับ:</strong> {item.positions.length ? item.positions.join(", ") : item.title}</p><p>{item.description}</p><div className="badges"><span className="badge">{item.company.organizationType}</span><span className="badge">{item.jobCategory}</span><span className="badge">{allowanceLabel(item)}</span>{hasUnknownLocation(item.company) && <span className="badge location-unknown-badge">{isUnknownLocationMarked(item.company.address) ? UNKNOWN_LOCATION_LABEL : "ข้อมูลสถานที่ไม่ครบ"}</span>}</div><p><Link href={`/internships/${item.id}`} onClick={(event) => openDetail(event, item)}>ดูรายละเอียด →</Link></p></article>)}
+            {results.map((item) => <article className={`card ${selected === item.companyId ? "selected" : ""}`} data-company-id={item.companyId} key={item.id} onClick={() => setSelected(item.companyId)}><h3>{item.company.name}</h3><p><strong>ประเภทหน่วยงาน:</strong> {item.company.organizationType}</p><p><strong>ประเภทกิจการ:</strong> {item.company.businessType || "ไม่ระบุ"}</p><p><strong>ลักษณะงาน:</strong> {item.jobCategory}</p><p><strong>ตำแหน่งที่รับ:</strong> {item.positions.length ? item.positions.join(", ") : item.title}</p><p>{item.description}</p><div className="badges"><span className="badge">{item.company.organizationType}</span><span className="badge">{item.jobCategory}</span><span className="badge">{allowanceLabel(item)}</span>{hasUnknownLocation(item.company) && <span className="badge location-unknown-badge">{isUnknownLocationMarked(item.company.address) ? UNKNOWN_LOCATION_LABEL : "ข้อมูลสถานที่ไม่ครบ"}</span>}</div><p><Link href={`/internships/${item.id}`} onClick={(event) => openDetail(event, item)}>ดูรายละเอียด →</Link></p></article>)}
             {!results.length && <div className="notice">ไม่พบประกาศที่ตรงกับเงื่อนไข ลองล้างตัวกรองหรือค้นหาคำอื่น</div>}
           </div>
         </section>
@@ -140,8 +104,6 @@ export default function HomePage() {
             <div className="map-detail-content">
               <section className="map-detail-section">
                 <h3>ข้อมูลตำแหน่ง</h3>
-                <p><strong>มหาวิทยาลัย / หน่วยงาน</strong><span>{detailItem.universityName || "ไม่ระบุ"} · {detailItem.academicUnitName || "ไม่ระบุ"}</span></p>
-                <p><strong>ผู้มีสิทธิ์สมัคร</strong><span>{detailItem.allUniversities ? "เปิดรับทุกมหาวิทยาลัย" : detailItem.universities.length ? detailItem.universities.join(", ") : detailItem.universityName || "ไม่ระบุ"}</span></p>
                 <p><strong>ลักษณะงาน</strong><span>{detailItem.jobCategory}</span></p>
                 <p><strong>ตำแหน่งที่รับ</strong><span>{detailItem.positions.length ? detailItem.positions.join(", ") : detailItem.title}</span></p>
                 <p><strong>รายละเอียดงาน</strong><span className="preserve-lines">{detailItem.description || "ไม่ระบุ"}</span></p>
