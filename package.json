@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
+    "test:internal": "tsc -p tsconfig.tests.json && node --test .next/test-build/tests/internal-api.test.js",
     "storage:clear-imports": "node scripts/clear-internship-import-storage.mjs"
   },
   "dependencies": {
@@ -19,7 +20,7 @@
     "react-dom": "^18.3.1",
     "react-leaflet": "^4.2.1",
     "xlsx": "^0.18.5",
-    "zod": "^3.24.1"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/leaflet": "^1.9.22",

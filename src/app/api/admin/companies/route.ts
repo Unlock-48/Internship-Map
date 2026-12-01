@@ -62,7 +62,7 @@ export async function GET() {
   if (!await getAdminUser()) return NextResponse.json({ error: "ต้องเข้าสู่ระบบ Admin" }, { status: 401 });
   try {
     const { data, error } = await client().from("companies")
-      .select("id,name,slug,business_type,organization_type,description,address,district,province,latitude,longitude,website,facebook,google_maps_url,phone,email,coordinator_name,coordinator_title,coordinator_phone,authorized_name,authorized_title,business_hours,advisor_recommendation,advisor_name,status,created_at,updated_at,internships(id,title,description,job_category,status,academic_unit_id,all_universities,created_at,updated_at,academic_units!internships_academic_unit_id_fkey(id,university_id,name,universities(id,name)))")
+      .select("id,name,slug,business_type,organization_type,description,address,district,province,latitude,longitude,website,facebook,google_maps_url,phone,email,coordinator_name,coordinator_title,coordinator_phone,authorized_name,authorized_title,business_hours,advisor_recommendation,advisor_name,status,normalized_domain,mcp_roles,created_by,created_at,updated_at,internships(id,title,description,job_category,status,academic_unit_id,all_universities,created_at,updated_at,academic_units!internships_academic_unit_id_fkey(id,university_id,name,universities(id,name)))")
       .order("created_at", { ascending: false });
     if (error) throw error;
     const companies = (data ?? []).map((company) => ({
@@ -260,6 +260,47 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true, id: companyId, hasCoordinates }, { status: body.id ? 200 : 201 });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "บันทึกข้อมูลไม่สำเร็จ" }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  const user = await getAdminUser();
+  if (!user) return NextResponse.json({ error: "ต้องเข้าสู่ระบบ Admin" }, { status: 401 });
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "ข้อมูลคำขอไม่ถูกต้อง" }, { status: 400 });
+  }
+  if (
+    typeof body !== "object"
+    || body === null
+    || !("id" in body)
+    || typeof body.id !== "string"
+    || !body.id
+    || !("action" in body)
+    || body.action !== "approve"
+  ) {
+    return NextResponse.json({ error: "ข้อมูลอนุมัติบริษัทไม่ถูกต้อง" }, { status: 400 });
+  }
+  try {
+    const supabase = client();
+    const { data, error } = await supabase.from("companies")
+      .update({ status: "active", updated_at: new Date().toISOString() })
+      .eq("id", body.id).eq("status", "pending")
+      .select("id").maybeSingle();
+    if (error) throw error;
+    if (!data) return NextResponse.json({ error: "ไม่พบบริษัทที่รออนุมัติ หรือบริษัทได้รับการจัดการแล้ว" }, { status: 409 });
+    const { error: auditError } = await supabase.from("audit_logs").insert({
+      actor_id: user.id,
+      action: "approve_mcp_company",
+      entity_type: "company",
+      entity_id: data.id
+    });
+    if (auditError) throw auditError;
+    return NextResponse.json({ ok: true, id: data.id });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "อนุมัติบริษัทไม่สำเร็จ" }, { status: 500 });
   }
 }
 

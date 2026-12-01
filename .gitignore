@@ -6,4 +6,5 @@ out
 .env.*.local
 .vercel
 *.tsbuildinfo
+mcp-internship/dist/
 *.log

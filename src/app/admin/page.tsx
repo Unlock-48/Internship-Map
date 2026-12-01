@@ -11,7 +11,7 @@ import { hasUnknownLocation, isMissingLocationValue, isUnknownLocationMarked, UN
 type Company = {
   id: string; name: string; business_type: string | null; organization_type: string; description: string | null; address: string; district: string; province: string; website: string | null;
   facebook: string | null; google_maps_url: string | null; phone: string | null; email: string | null; coordinator_name: string | null; coordinator_title: string | null; coordinator_phone: string | null; latitude: number | null; longitude: number | null;
-  authorized_name: string | null; authorized_title: string | null; business_hours: string | null;
+  authorized_name: string | null; authorized_title: string | null; business_hours: string | null; mcp_roles?: string[]; created_by?: string | null;
   advisor_recommendation: string | null; advisor_name: string | null; status: string; created_at: string; updated_at: string;
   internships: { id: string; title: string; description: string; job_category: string; status: string; academic_unit_id: string | null; all_universities: boolean; academic_units: { id: string; university_id: string; name: string; universities: { id: string; name: string } | null } | null; created_at: string; updated_at: string }[];
 };
@@ -211,6 +211,21 @@ export default function AdminPage() {
       if (!response.ok) throw new Error(payload.error ?? "อัปเดตรายงานไม่สำเร็จ");
       await loadReports();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "อัปเดตรายงานไม่สำเร็จ"); }
+  }
+  async function approveMcpCompany(company: Company) {
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const response = await fetch("/api/admin/companies", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: company.id, action: "approve" })
+      });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? "อนุมัติบริษัทไม่สำเร็จ");
+      setCompanies((items) => items.map((item) => item.id === company.id ? { ...item, status: "active" } : item));
+      setMessage(`อนุมัติ ${company.name} แล้ว`);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "อนุมัติบริษัทไม่สำเร็จ"); }
+    finally { setBusy(false); }
   }
   async function addCategory() {
     if (!newCategory.name.trim()) return;
@@ -446,7 +461,7 @@ export default function AdminPage() {
     {message && <div className="notice success-notice" role="status">✓ {message}</div>}{error && <div className="notice" role="alert">{error}</div>}
     {showForm && <form className={`manual-form admin-record-form ${form.id ? "admin-edit-form" : ""}`} onSubmit={submit}>
       <div className="form-heading">
-        <div><p className="eyebrow">{form.id ? "EDIT DETAIL" : "MANUAL ENTRY"}</p><h2>{form.id ? "แก้ไขข้อมูลรายละเอียดงาน" : "เพิ่มที่ฝึกงานใหม่"}</h2></div>
+        <div><p className="eyebrow">{form.id ? "EDIT DETAIL" : "MANUAL ENTRY"}</p><h2>{form.id ? form.internshipId ? "แก้ไขข้อมูลรายละเอียดงาน" : "เพิ่มตำแหน่งงานให้บริษัท" : "เพิ่มที่ฝึกงานใหม่"}</h2></div>
         <button type="button" className="icon-button" onClick={() => setShowForm(false)} aria-label="ปิด">×</button>
       </div>
       {form.id && <label className="edit-empty-fields-toggle"><input type="checkbox" checked={form.clearEmptyFields} onChange={(event) => updateForm("clearEmptyFields", event.target.checked)} /><span><strong>ลบข้อมูลเดิมในช่องที่เว้นว่าง</strong><small>ปกติช่องว่างจะคงข้อมูลเดิมไว้ เปิดตัวเลือกนี้เมื่อต้องการล้างข้อมูล</small></span></label>}
@@ -550,8 +565,24 @@ export default function AdminPage() {
         </div>
       </section>
 
-      <div className="form-actions"><button type="button" className="button secondary" onClick={() => setShowForm(false)}>ยกเลิก</button><button className="button" disabled={busy}>{busy ? "กำลังบันทึก..." : form.id ? "บันทึกการแก้ไข" : "เพิ่มที่ฝึกงาน"}</button></div>
+      <div className="form-actions"><button type="button" className="button secondary" onClick={() => setShowForm(false)}>ยกเลิก</button><button className="button" disabled={busy}>{busy ? "กำลังบันทึก..." : form.id ? form.internshipId ? "บันทึกการแก้ไข" : "บันทึกตำแหน่งงาน" : "เพิ่มที่ฝึกงาน"}</button></div>
     </form>}
+    {companies.some((company) => company.status === "pending") && <section className="company-panel">
+      <div className="section-heading">
+        <div className="company-list-heading"><h2>บริษัทที่รอตรวจสอบ</h2><p>{companies.filter((company) => company.status === "pending").length} รายการจาก MCP</p></div>
+      </div>
+      <div className="company-list">{companies.filter((company) => company.status === "pending").map((company) => <article className="company-row" key={`pending-${company.id}`}>
+        <div className="company-avatar">{company.name.slice(0, 1)}</div>
+        <div className="company-info">
+          <h3>{company.name}</h3>
+          <p>{company.province || "ไม่ระบุสถานที่"}{company.mcp_roles?.length ? ` · ตำแหน่ง: ${company.mcp_roles.join(", ")}` : ""}</p>
+          {company.website && <p><a href={company.website} target="_blank" rel="noreferrer">{company.website}</a></p>}
+          {company.description && <p className="preserve-lines">{company.description}</p>}
+          <small>เพิ่มโดย MCP · {new Date(company.created_at).toLocaleString("th-TH")}</small>
+        </div>
+        <div className="company-actions"><button className="button secondary" type="button" disabled={busy} onClick={() => edit(company)}>เพิ่มตำแหน่งงาน</button><button className="button" type="button" disabled={busy} onClick={() => approveMcpCompany(company)}>อนุมัติ</button></div>
+      </article>)}</div>
+    </section>}
     <section className="company-panel">
       <div className="section-heading">
         <div className="company-list-heading"><h2>รายการตำแหน่งงานทั้งหมด</h2><p>{filtered.length} จาก {jobs.length} ตำแหน่งงาน</p></div>

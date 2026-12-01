@@ -27,7 +27,7 @@ export type Company = {
   businessHours?: string;
   advisorRecommendation?: string;
   advisorName?: string;
-  status: "active" | "inactive" | "archived";
+  status: "active" | "inactive" | "archived" | "pending";
   lastVerifiedAt: string;
 };
 

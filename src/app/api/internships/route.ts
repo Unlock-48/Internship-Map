@@ -49,7 +49,7 @@ type SupabaseInternship = {
     business_hours: string | null;
     advisor_recommendation: string | null;
     advisor_name: string | null;
-    status: "active" | "inactive" | "archived";
+    status: "active" | "inactive" | "archived" | "pending";
     last_verified_at: string | null;
   };
   internship_positions: { positions: { name: string } | null }[];

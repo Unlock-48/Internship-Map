@@ -65,6 +65,46 @@ https://internship-map-nine.vercel.app/
   - เปิดดูรายละเอียดแบบขยาย/ย่อ
   - ทำเครื่องหมายเสร็จแล้ว
   - ทำเครื่องหมายข้อมูลผิด
+- ตรวจสอบและอนุมัติข้อมูลบริษัทที่ส่งเข้ามาผ่าน Local MCP ก่อนเผยแพร่
+
+## Local MCP integration
+
+โปรเจกต์มี MCP Server แบบ `stdio` ที่เชื่อม Gemini CLI กับ Internal API สำหรับค้นหาและเสนอข้อมูลบริษัท โดยข้อมูลที่เพิ่มจะมีสถานะ `pending` และต้องให้ Admin อนุมัติก่อน ระบบ MCP ไม่มีสิทธิ์แก้ไขหรือลบข้อมูล
+
+1. ใช้ Node.js 20 ขึ้นไป และใช้คีย์สุ่มยาวอย่างน้อย 32 bytes ตั้งค่าเป็น `MCP_API_KEY` ใน environment ของเว็บ (ห้าม commit คีย์จริง)
+2. ใช้ Supabase SQL Editor/CLI เพื่อ apply `supabase/migrations/012_mcp_company_intake.sql`
+3. ติดตั้งและ build MCP Server:
+
+   ```sh
+   cd mcp-internship
+   npm install
+   npm run build
+   npm test
+   ```
+
+   ชุดทดสอบตรวจสอบ Input/Auth/Rate Limit ของ Internal API ที่ root โปรเจกต์รันด้วย `npm run test:internal`
+
+4. เพิ่ม MCP Server ใน `~/.gemini/settings.json` โดยแก้ absolute path และใส่ URL/key ผ่าน `env`:
+
+   ```json
+   {
+     "mcpServers": {
+       "internship-db": {
+         "command": "node",
+         "args": ["/ABSOLUTE/PATH/TO/Map-Project/mcp-internship/dist/index.js"],
+         "trust": false,
+         "env": {
+           "INTERNSHIP_API_URL": "https://your-internship-site.example",
+           "INTERNSHIP_INTERNAL_API_KEY": "SET_THIS_OUTSIDE_SOURCE_CONTROL"
+         }
+       }
+     }
+   }
+   ```
+
+5. ใช้ Gemini CLI แบบโต้ตอบและปล่อยให้ยืนยันการเรียก `add_company` ทุกครั้ง ห้ามเพิ่ม Tool นี้ในรายการ Always Allow; ทบทวนข้อมูลที่สรุปก่อนยืนยัน และอนุมัติรายการที่ส่งเข้ามาจากหน้า Admin ภายหลัง
+
+คำขอ MCP จำกัดเวลา 8 วินาที ส่วน Internal API จำกัด 30 คำขอต่อนาทีต่อคีย์ในแต่ละ process ของเว็บแอป
 
 ## เทคโนโลยีที่ใช้
 
