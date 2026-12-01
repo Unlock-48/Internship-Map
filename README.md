@@ -1,7 +1,11 @@
 # Chiang Mai Internship Map
 
 เว็บแอปพลิเคชันสำหรับค้นหาและจัดการสถานที่ฝึกงานในจังหวัดเชียงใหม่ พัฒนาขึ้นเพื่อใช้เป็นโปรเจกต์ศึกษาเกี่ยวกับการสร้างเว็บแอปแบบ Full-stack ที่เชื่อมต่อฐานข้อมูลจริง มีระบบแผนที่ การค้นหา การนำเข้าข้อมูล และระบบผู้ดูแลระบบ
-https://internship-map-nine.vercel.app/
+
+[ทดลองใช้งานเว็บไซต์](https://internship-map-nine.vercel.app/)
+
+![ภาพตัวอย่างหน้าแรกของ Chiang Mai Internship Map](public/screenshots/internship-map-home.png)
+
 ## วัตถุประสงค์ของโครงการ
 
 - ศึกษาการพัฒนาเว็บด้วย Next.js และ TypeScript
